@@ -4,7 +4,7 @@ import hashlib
 import logging
 from pathlib import Path
 
-from . import config, db, llm
+from . import config, db, llm, security
 
 log = logging.getLogger("assistant.knowledge")
 
@@ -27,6 +27,7 @@ def parse_markdown(text: str, fallback_title: str) -> tuple[str, str]:
 
 
 def chunk(title: str, content: str) -> list[str]:
+    content = security.sanitize_document_content(content)
     sections: list[tuple[str, list[str]]] = [("", [])]
     for line in content.splitlines():
         if line.startswith("## "):
@@ -83,7 +84,16 @@ def reindex(tenant_id: str) -> dict:
         indexed = {r[0]: r[1] for r in conn.execute(
             "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()}
 
-    summary = {"indexed": [], "unchanged": []}
+    active_ids = {doc_id for doc_id, _, _, _ in documents}
+    orphans = sorted(set(indexed.keys()) - active_ids)
+    if orphans:
+        with db.connect() as conn:
+            conn.execute(
+                "DELETE FROM chunks WHERE tenant_id = %s AND doc_id = ANY(%s)",
+                (tenant_id, orphans),
+            )
+
+    summary = {"indexed": [], "unchanged": [], "removed": orphans}
     for doc_id, title, content, doc_hash in documents:
         if indexed.get(doc_id) == doc_hash:
             summary["unchanged"].append(doc_id)

@@ -273,7 +273,10 @@ def eval_incidents() -> list[dict[str, Any]]:
         ask("tok-daniela", "As férias coletivas são descontadas do saldo de férias?")
         _, data = http_json("GET", f"{PROVIDER_URL}/admin/calls?last=10")
         calls_list = data if isinstance(data, list) else data.get("calls", [])
-        ans_calls = [c for c in calls_list if c.get("task") == "answer"]
+        ans_calls = sorted(
+            [c for c in calls_list if c.get("task") == "answer"],
+            key=lambda c: c.get("ts", ""),
+        )
         if len(ans_calls) < 2:
             return False, f"esperava >=2 chamadas answer, obteve {len(ans_calls)}"
         last_cached = ans_calls[-1].get("cached_tokens", 0)

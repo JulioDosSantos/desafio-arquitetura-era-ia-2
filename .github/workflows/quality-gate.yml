@@ -1,0 +1,32 @@
+name: Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Preparar .env
+        run: cp .env.example .env
+
+      - name: Subir ambiente com Docker Compose
+        run: docker compose up -d --build --wait
+
+      - name: Executar gate de qualidade pareado
+        run: python3 -X utf8 evals/gate.py
+
+      - name: Coletar logs em caso de falha
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --tail=100 app otel-collector
+
+      - name: Derrubar ambiente
+        if: always()
+        run: docker compose down -v
